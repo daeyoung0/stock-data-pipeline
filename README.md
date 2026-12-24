@@ -1,0 +1,67 @@
+# stock-data-pipeline
+
+키움 REST API로 국내 주식 일봉 데이터를 받아서 PostgreSQL에 적재하는 개인 프로젝트.
+
+## 구성
+
+- `src/config.py` : `.env`에서 키움/Postgres 설정 읽기
+- `src/extract/kiwoom_client.py` : 토큰 발급, 호출 제한(초당 1회), 재시도, 연속조회 처리
+- `src/extract/daily.py` : 일봉 차트(ka10081) 조회하고 받은 문자열을 숫자로 정제
+- `src/load/postgres.py` : 임시 테이블에 넣고 upsert, `sql/schema.sql` 실행
+- `scripts/smoke_kiwoom.py` : 일봉 수집이 되는지 확인만 해보는 스크립트
+- `scripts/load_daily.py` : 수집 → 적재 실행 스크립트
+- `sql/schema.sql` : `raw.kiwoom_daily_ohlcv` 테이블 정의
+- `docker-compose.yml` : 로컬 Postgres(16) 띄우기
+
+## 실행 방법
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+`.env.example`을 `.env`로 복사하고 값을 채운다.
+
+```bash
+cp .env.example .env
+```
+
+- `KIWOOM_APP_KEY`, `KIWOOM_SECRET_KEY` : 키움 개발자센터에서 발급받은 키. `KIWOOM_ENV`는 mock/real
+- `POSTGRES_PASSWORD` : `.env.example`에는 `change_me_local_only`로만 들어있으니 로컬용 비밀번호로 바꿔서 넣을 것
+
+Postgres 띄우기:
+
+```bash
+docker compose up -d
+```
+
+수집 확인:
+
+```bash
+python -m scripts.smoke_kiwoom
+```
+
+적재 (프로젝트 루트에서 실행, 종목 여러 개 가능):
+
+```bash
+python -m scripts.load_daily 005930
+python -m scripts.load_daily 005930 000660 035420 --max-pages 3
+```
+
+처음 실행할 때 `schema.sql`은 `load_daily` 안에서 자동으로 실행된다.
+
+## 구현하면서 신경 쓴 점
+
+- 연속조회(`cont-yn`/`next-key`)로 과거 데이터를 끝까지 따라가고, 호출 사이 1초 간격(`_throttle`)을 지킨다. 연결 실패나 429/5xx만 `2**attempt`초 기다렸다 재시도하고, 400/401 같은 응답은 바로 예외로 뺀다.
+- 키움은 가격을 `+70,000`처럼 부호/콤마 붙은 문자열로 주는데, 가격 컬럼은 부호를 떼고(`abs`) 콤마를 제거해서 정수(`Int64`)로 바꾼다. 이 변환은 `daily.py`에서 한 번만 하고 이후에는 숫자만 쓴다.
+- 적재할 때 바로 본 테이블에 INSERT하지 않고, 임시 테이블에 COPY로 넣은 다음 `ON CONFLICT ... DO UPDATE`로 upsert한다. 값이 똑같은 행은 `IS DISTINCT FROM` 조건으로 걸러서 `updated_at`이 매번 바뀌지 않게 했고, 결과는 `RETURNING (xmax = 0)`으로 받아서 신규(`xmax=0`) / 수정 / 변경없음 건수를 나눠 로그로 찍는다. 중복 적재해도 결과가 같은지 확인할 때 쓰려고.
+- 종목 하나가 실패해도 나머지는 계속 돌리고, 끝에 실패 종목이 있으면 exit 1로 끝낸다 (나중에 스케줄러가 실패로 인식하게 하려고).
+
+## 아직 부족한 점 / 다음으로 할 것
+
+- `trde_prica`(거래대금) 단위를 공식 명세랑 실제 응답 값으로 다시 확인하기. 지금은 백만원 단위로 보고 있는데 확실하지 않음.
+- 수정주가(`adjusted=True`, `upd_stkpc_tp=1`)를 받았을 때 과거 데이터가 바뀌면 그 변경 이력을 따로 남기는 처리. 지금은 값이 다르면 덮어쓰기만 한다.
+- pytest로 파싱(`_to_int`, 컬럼 정제)과 upsert 건수 집계 단위 테스트 작성하기
+- 전 종목 코드 리스트(마스터) 받아서 전체 종목 도는 수집 + Airflow 등 스케줄러에 연결
+- 재시도 도중에 토큰이 만료될 수 있어서 재시도 때마다 토큰 체크하는 것, `KiwoomClient`의 `Session` 닫아주기(`close`)
