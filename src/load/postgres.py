@@ -71,7 +71,7 @@ def upsert_daily_ohlcv(conn: psycopg.Connection, df: pd.DataFrame) -> dict[str, 
     with conn.transaction():  # 중간에 실패하면 다 롤백됨
         with conn.cursor() as cur:
             cur.execute(
-                f"CREATE TEMP TABLE _stage_daily_ohlcv (LIKE {TARGET_TABLE}) ON COMMIT DROP"
+                f"CREATE TEMP TABLE _stage_daily_ohlcv (LIKE {TARGET_TABLE} INCLUDING DEFAULTS) ON COMMIT DROP"
             )
             with cur.copy(f"COPY _stage_daily_ohlcv ({columns_sql}) FROM STDIN") as copy:
                 for row in rows:
