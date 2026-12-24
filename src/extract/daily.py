@@ -66,6 +66,9 @@ def fetch_daily_ohlcv(
         )
 
     df = df[list(COLUMN_MAP)].rename(columns=COLUMN_MAP)
+    df = df[df["trade_date"].fillna("").astype(str).str.strip() != ""]
+    if df.empty:
+        raise ValueError(f"{ticker}: 유효한 일봉이 없습니다. 종목코드를 확인하세요.")
     df["trade_date"] = pd.to_datetime(df["trade_date"], format="%Y%m%d").dt.date
     # ka10081 가격에 +/- 붙어와서 가격 컬럼만 abs 처리
     for col in NUMERIC_COLS:
