@@ -91,6 +91,18 @@ python -m scripts.load_daily 005930 000660 035420 --max-pages 3
 
 처음 실행할 때 `schema.sql`은 `load_daily` 안에서 자동으로 실행된다.
 
+데이터 품질 점검 실행:
+
+```powershell
+Get-ChildItem sql\quality\*.sql | Sort-Object Name | ForEach-Object {
+  "=== $($_.Name) ==="
+  Get-Content $_.FullName -Raw -Encoding UTF8 |
+    docker compose exec -T postgres psql -U stock -d stockdb -P pager=off
+}
+```
+
+Windows PowerShell에서 한글이 깨지면 `-Encoding UTF8` 옵션이 빠졌는지 확인하세요.
+
 ## 실행 결과 예시
 
 (.venv) PS D:\stock-data-pipeline> python -m scripts.load_daily 005930

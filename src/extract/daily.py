@@ -1,4 +1,4 @@
-"""일봉(ka10081) 수집 + 숫자 정제.
+"""일봉 수집 + 숫자 정제.
 
 키움은 "71800", "+70,000"처럼 전부 문자열로 줘서 받은 직후 여기서 한 번만 숫자로 바꾼다.
 """
@@ -14,7 +14,7 @@ CHART_PATH = "/api/dostk/chart"
 DAILY_API_ID = "ka10081"  # 주식일봉차트조회요청
 LIST_KEY = "stk_dt_pole_chart_qry"  # 응답에서 봉 배열이 담긴 키
 
-# 키움 필드명 -> 우리 컬럼명
+# 키움 필드명 -> 나만의 컬럼명
 COLUMN_MAP = {
     "dt": "trade_date",
     "open_pric": "open",

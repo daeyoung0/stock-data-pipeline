@@ -1,9 +1,4 @@
-"""키움에서 일봉 수집해서 Postgres에 적재.
-
-프로젝트 루트에서 실행:
-    python -m scripts.load_daily 005930
-    python -m scripts.load_daily 005930 000660 035420 --max-pages 3
-"""
+"""키움에서 일봉 수집해서 Postgres에 적재."""
 import argparse
 import logging
 import sys
