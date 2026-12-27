@@ -2,7 +2,8 @@
 -- 분할/병합/거래재개 때문인지, 수정주가 보정 누락인지 확인용
 
 WITH params AS (
-    SELECT 30 AS threshold_pct
+    SELECT 30 AS warn_pct,
+           60 AS error_pct
 ),
 moves AS (
     SELECT ticker,
@@ -29,9 +30,13 @@ SELECT c.ticker,
        c.gap_days,
        c.prev_close,
        c.close,
-       ROUND(c.raw_pct, 2) AS pct_change
+       ROUND(c.raw_pct, 2) AS pct_change,
+       CASE
+           WHEN ABS(c.raw_pct) > p.error_pct THEN 'error'
+           ELSE 'warn'
+       END AS severity
 FROM changes c
 CROSS JOIN params p
-WHERE ABS(c.raw_pct) > p.threshold_pct
+WHERE ABS(c.raw_pct) > p.warn_pct
 ORDER BY ABS(c.raw_pct) DESC
 LIMIT 50;
